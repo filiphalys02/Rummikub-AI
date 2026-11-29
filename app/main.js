@@ -9,8 +9,7 @@ const I18N = {
     sortNum: 'SORT 123', sortColor: 'SORT BY COLOUR', newMeld: '+ new meld', gameOver: 'GAME OVER', you: 'YOU', ai: 'AI',
     penalty: 'POINTS LEFT ON THE RACK', again: 'PLAY AGAIN', loading: 'Loading the network…',
     yourTurn: 'Your turn: arrange tiles and press END TURN, or draw a tile.',
-    aiThinking: 'AI is thinking', aiPlayed: n => `AI played ${n} tile${n === 1 ? '' : 's'} (highlighted in pink); the table may have been rearranged.`,
-    aiDrew: 'AI drew a tile.', aiPassed: 'AI passed.', youDrew: 'You drew a tile.', youPassed: 'You passed (the pool is empty).',
+    aiThinking: 'AI is thinking', aiDrew: 'AI drew a tile.', aiPassed: 'AI passed (the pool is empty).',
     meldInfo: s => `first meld: ${s} / ${INIT_MELD} points`,
     win: 'YOU WIN!', lose: 'AI WINS', drawGame: 'DRAW', blocked: 'Blocked game - fewer points left wins.',
     cantTakeBack: 'Tiles that were on the table at the start of your turn cannot go back to the rack.',
@@ -27,8 +26,7 @@ const I18N = {
     sortNum: 'SORTUJ 123', sortColor: 'SORTUJ WG KOLORU', newMeld: '+ nowy układ', gameOver: 'KONIEC GRY', you: 'TY', ai: 'AI',
     penalty: 'PUNKTY NA STOJAKU', again: 'GRAJ PONOWNIE', loading: 'Ładowanie sieci…',
     yourTurn: 'Twoja tura: ułóż kafelki i kliknij KONIEC TURY albo dobierz kafelek.',
-    aiThinking: 'AI myśli', aiPlayed: n => `AI wyłożyło ${n} kaf. (różowa ramka); stół mógł zostać przełożony.`,
-    aiDrew: 'AI dobrało kafelek.', aiPassed: 'AI pasuje.', youDrew: 'Dobrałeś kafelek.', youPassed: 'Pasujesz (stos jest pusty).',
+    aiThinking: 'AI myśli', aiDrew: 'AI dobrało kafelek.', aiPassed: 'AI pasuje (stos jest pusty).',
     meldInfo: s => `pierwsze wyłożenie: ${s} / ${INIT_MELD} pkt`,
     win: 'WYGRYWASZ!', lose: 'WYGRYWA AI', drawGame: 'REMIS', blocked: 'Blokada - wygrywa mniej punktów na stojaku.',
     cantTakeBack: 'Kafelki, które leżały na stole na początku Twojej tury, nie mogą wrócić na stojak.',
@@ -46,7 +44,7 @@ let lang = localStorage.getItem('rk-lang') || 'en';
 let sortMode = 'num';
 let game, work, origRack, origTableSet, sel = null, busy = true, workerReady = false;
 let msgState = {key: 'loading', cls: ''};
-let dragId = null;
+let dragId = null, lastDrawnId = null;   // kafelek, który gracz ostatnio dobrał - podświetlany na stojaku
 
 const tr = (k, ...a) => { const v = I18N[lang][k]; return typeof v === 'function' ? v(...a) : v; };
 const myTurn = () => game && !game.over && game.toMove === 0 && !busy;
@@ -109,6 +107,7 @@ function tileEl(id, as = null, cls = '') {
   }
   if (id === sel) d.classList.add('sel');
   if (game.lastPlayed.has(id)) d.classList.add('aimove');
+  if (id === lastDrawnId) d.classList.add('placed');
   d.draggable = true;
   d.addEventListener('dragstart', e => { dragId = id; e.dataTransfer.setData('text/plain', String(id)); e.dataTransfer.effectAllowed = 'move'; d.classList.add('dragging'); });
   d.addEventListener('dragend', () => { d.classList.remove('dragging'); dragId = null; });
@@ -224,7 +223,7 @@ function beginHumanTurn() {
   origTableSet = new Set(game.tableIds());
   sel = null;
   busy = false;
-  setMsg('');
+  setMsg('yourTurn');
   render();
 }
 
@@ -240,6 +239,7 @@ function endTurn() {
   busy = true;
   game.commitPlay(0, work.table, work.rack, r.played);
   game.lastPlayed = new Set();
+  lastDrawnId = null;
   work = {table: game.table.map(m => [...m]), rack: [...game.hands[0]]};
   origTableSet = new Set(game.tableIds());
   render();
@@ -251,10 +251,10 @@ function drawTile() {
   busy = true;
   const id = game.draw(0);
   game.lastPlayed = new Set();
+  lastDrawnId = id;   // podświetlenie dobranego kafelka na stojaku gracza
   work = {table: game.table.map(m => [...m]), rack: [...game.hands[0]]};
   origTableSet = new Set(game.tableIds());
   render();
-  setMsg('');
   afterMove();
 }
 
@@ -298,7 +298,7 @@ function planAiPlay(cand) {
 async function aiTurn() {
   busy = true;
   render();
-  setMsg('');
+  setMsg('aiThinking');
   const state = {
     table: Array.from(countsOf(game.tableIds().map(typeOfId))),
     rack: Array.from(countsOf(game.hands[1].map(typeOfId))),
@@ -316,7 +316,12 @@ async function aiTurn() {
       played = true;
     } else console.error('AI proposed an invalid move:', v, move);
   }
-  if (!played) game.draw(1);
+  if (!played) {
+    // nie pokazujemy, co AI dobrało z puli - to pozostaje ukryte, tak jak w grze fizycznej; samo zdarzenie zgłaszamy małym okienkiem,
+    // bo w przeciwieństwie do zagrania kafelków (widać je na stole) inaczej nie byłoby wiadomo, że AI w ogóle wykonało ruch
+    const drawn = game.draw(1);
+    toast(tr(drawn === null ? 'aiPassed' : 'aiDrew'));
+  }
   if (game.over) { showOver(); return; }
   beginHumanTurn();
 }
