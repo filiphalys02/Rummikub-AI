@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1220">
+<link rel="icon" type="image/png" sizes="768x769" href="favicon.png">
+<title>Rummikub AI</title>
+<style>
+:root{
+  --bg:#0b1220; --panel:#121b2e; --edge:#24324d; --text:#e6ebf5; --muted:#8794ad;
+  --gold:#fbbf24; --user:#38bdf8; --ai:#f472b6; --win:#4ade80; --bad:#f87171;
+  --tile:#f6efdc; --tile-edge:#c8bc98;
+  --c0:#1f2937; --c1:#2563eb; --c2:#dc2626; --c3:#d97706;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{
+  background:radial-gradient(1300px 760px at 50% -12%, #1d2d50 0%, var(--bg) 62%);
+  color:var(--text); display:flex; flex-direction:column; overflow:hidden; user-select:none;
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+}
+header{flex:none;height:7vh;min-height:48px;display:flex;align-items:center;justify-content:space-between;padding:0 2.2vw}
+.brand{font-weight:800;letter-spacing:.2em;font-size:clamp(18px,3.2vh,32px);color:var(--gold);line-height:1}
+.brand small{display:block;margin-top:.55em;font-weight:500;letter-spacing:.12em;color:var(--muted);font-size:.4em}
+.hright{display:flex;align-items:center;gap:1.6vw}
+.lang{display:flex;border:1px solid var(--edge);border-radius:99px;overflow:hidden;background:var(--panel)}
+.lang button{cursor:pointer;border:0;background:transparent;color:var(--muted);font:inherit;font-weight:800;letter-spacing:.12em;
+  font-size:clamp(11px,1.7vh,15px);padding:.45em .9em;transition:background .15s,color .15s}
+.lang button:hover{color:var(--text)}
+.rules{color:var(--muted);text-decoration:none;font-weight:800;letter-spacing:.12em;font-size:clamp(11px,1.7vh,15px);
+  border:1px solid var(--edge);border-radius:99px;padding:.45em .9em;background:var(--panel);transition:color .15s,border-color .15s}
+.rules:hover{color:var(--gold);border-color:var(--gold)}
+.lang button.on{background:var(--gold);color:#1b1300}
+
+main{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px;padding:0 2.2vw 10px}
+.bar{flex:none;display:flex;align-items:center;gap:18px;flex-wrap:wrap;background:var(--panel);border:1px solid var(--edge);border-radius:16px;padding:8px 16px}
+.stat{color:var(--muted);font-size:13px;letter-spacing:.06em}
+.stat b{color:var(--text);font-size:1.25em;margin-left:.25em}
+.stat.ai b{color:var(--ai)} .stat.me b{color:var(--user)}
+.msg{flex:1;min-width:220px;font-size:15px;letter-spacing:.03em}
+.msg.ai{color:var(--ai)} .msg.me{color:var(--user)} .msg.bad{color:var(--bad)}
+.dots span{animation:blink 1.2s infinite both}.dots span:nth-child(2){animation-delay:.2s}.dots span:nth-child(3){animation-delay:.4s}
+@keyframes blink{0%,80%,100%{opacity:.15}40%{opacity:1}}
+
+.panel{background:var(--panel);border:1px solid var(--edge);border-radius:20px;padding:10px 14px;display:flex;flex-direction:column;min-height:0}
+.panel h2{margin:0 0 8px;font-size:12px;letter-spacing:.28em;color:var(--muted);font-weight:700;text-transform:uppercase;display:flex;justify-content:space-between;align-items:baseline}
+.panel h2 em{font-style:normal;letter-spacing:.04em;text-transform:none;color:var(--text);font-size:13px}
+#tablePanel{flex:1;overflow:auto}
+#table{display:flex;flex-wrap:wrap;gap:10px;align-content:flex-start}
+.meld{display:flex;gap:3px;padding:6px 6px 14px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--edge);position:relative;min-height:62px}
+.meld.invalid{border-color:var(--bad);background:rgba(248,113,113,.08)}
+.meld .val{position:absolute;bottom:0;right:7px;font-size:10px;color:var(--muted);letter-spacing:.06em}
+.meld.invalid .val{color:var(--bad)}
+.meld.drop,.newmeld.drop,#rack.drop{border-color:var(--gold);background:rgba(251,191,36,.1)}
+.newmeld{min-width:120px;min-height:62px;border:2px dashed var(--edge);border-radius:12px;color:var(--muted);display:flex;align-items:center;justify-content:center;font-size:12px;letter-spacing:.1em;padding:0 14px;text-align:center}
+.newmeld.target,.meld.target{cursor:pointer;border-color:rgba(56,189,248,.7)}
+#rackPanel{flex:none}
+#rack{display:flex;flex-wrap:wrap;gap:5px;min-height:64px;padding:4px;border-radius:12px;border:1px solid transparent}
+.actions{display:flex;gap:10px;margin-top:10px;flex-wrap:wrap;align-items:center}
+button.btn{cursor:pointer;border:1px solid var(--edge);background:var(--panel);color:var(--text);border-radius:99px;padding:.7em 1.3em;font:inherit;font-weight:800;letter-spacing:.1em;font-size:13px}
+button.btn:hover:not(:disabled){border-color:var(--gold);color:var(--gold)}
+button.btn:disabled{opacity:.4;cursor:default}
+button.btn.primary{background:linear-gradient(180deg,#ffd45a,#f5a90f);color:#1b1300;border:0}
+button.btn.primary:hover:not(:disabled){filter:brightness(1.07);color:#1b1300}
+.spacer{flex:1}
+
+.tile{width:42px;height:58px;border-radius:7px;background:var(--tile);border:1px solid var(--tile-edge);box-shadow:0 2px 0 #b3a67f;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;font-weight:800;font-size:23px;line-height:1;color:var(--col);position:relative;flex:none}
+.tile.c0{--col:var(--c0)} .tile.c1{--col:var(--c1)} .tile.c2{--col:var(--c2)} .tile.c3{--col:var(--c3)}
+.tile::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--col);margin-top:4px;opacity:.85}
+.tile.joker{--col:#7c3aed;font-size:20px}
+.tile.joker::after{display:none}
+.tile .as{font-size:10px;font-weight:700;margin-top:4px;opacity:.9}
+.tile.sel{outline:3px solid var(--user);transform:translateY(-4px)}
+.tile.placed{box-shadow:0 0 0 2px var(--user),0 2px 0 #b3a67f}
+.tile.aimove{box-shadow:0 0 0 2px var(--ai),0 2px 0 #b3a67f}
+.tile.dragging{opacity:.35}
+.over{position:fixed;z-index:20;left:50%;top:50%;transform:translate(-50%,-50%);width:min(92vw,480px);background:linear-gradient(180deg,#16233d,#0e1729);border:1px solid var(--gold);border-radius:22px;padding:28px 24px;text-align:center;box-shadow:0 0 0 100vmax rgba(5,10,20,.72),0 24px 60px rgba(0,0,0,.6)}
+.over[hidden]{display:none}
+.over-title{color:var(--muted);letter-spacing:.35em;font-size:12px}
+.verdict{margin:12px 0 18px;font-weight:900;letter-spacing:.06em;font-size:40px}
+.verdict.win{color:var(--win)} .verdict.lose{color:var(--ai)} .verdict.draw{color:var(--gold)}
+.final{display:flex;justify-content:center;gap:20px;margin-bottom:18px}
+.f{min-width:7.5em;border-radius:14px;padding:10px 1em;background:rgba(255,255,255,.04);border:1px solid var(--edge)}
+.f span{display:block;letter-spacing:.2em;font-size:11px;font-weight:700}
+.f b{display:block;font-size:38px;font-variant-numeric:tabular-nums}
+.f.user span{color:var(--user)} .f.ai span{color:var(--ai)}
+.airack{display:flex;flex-wrap:wrap;gap:4px;justify-content:center;margin-bottom:18px}
+.airack .tile{transform:scale(.72);margin:-6px -4px;cursor:default}
+#toast{position:fixed;left:50%;bottom:4vh;transform:translateX(-50%);background:#3b1220;border:1px solid var(--ai);color:#ffd7e6;padding:.8em 1.4em;border-radius:12px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .25s;max-width:90vw;text-align:center;z-index:30}
+#toast.show{opacity:1}
+@media (max-width:820px), (max-height:600px){
+  header{height:auto;min-height:0;flex-wrap:wrap;gap:6px 12px;padding:10px 14px}
+  .brand{font-size:17px;letter-spacing:.14em}
+  .brand small{font-size:9px}
+  .hright{gap:10px;margin-left:auto}
+  .lang button{font-size:12px;padding:.5em .85em}
+  .rules{font-size:12px;padding:.5em .85em}
+}
+@media (max-width:640px){.tile{width:36px;height:50px;font-size:20px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">RUMMIKUB<small data-i="subtitle">BOARD GAME</small></div>
+  <div class="hright">
+    <a class="rules" id="rules" target="_blank" rel="noopener" href="https://en.wikipedia.org/wiki/Rummikub" data-i="rules">RULES</a>
+    <div class="lang"><button data-lang="en" class="on">EN</button><button data-lang="pl">PL</button></div>
+  </div>
+</header>
+<main>
+  <div class="bar">
+    <div class="stat" ><span data-i="pool">Pool</span><b id="nPool">0</b></div>
+    <div class="stat ai"><span data-i="aiTiles">AI tiles</span><b id="nAi">0</b></div>
+    <div class="stat me"><span data-i="yourTiles">Your tiles</span><b id="nMe">0</b></div>
+    <div class="msg" id="msg"></div>
+  </div>
+  <section class="panel" id="tablePanel">
+    <h2><span data-i="table">Table</span><em id="tableInfo"></em></h2>
+    <div id="table"></div>
+  </section>
+  <section class="panel" id="rackPanel">
+    <h2><span data-i="rack">Your rack</span><em id="rackInfo"></em></h2>
+    <div id="rack"></div>
+    <div class="actions">
+      <button class="btn primary" id="btnEnd" data-i="endTurn">END TURN</button>
+      <button class="btn" id="btnDraw" data-i="draw">DRAW A TILE</button>
+      <button class="btn" id="btnUndo" data-i="undo">UNDO</button>
+      <span class="spacer"></span>
+      <button class="btn" id="btnSort" data-i="sortNum">SORT 123</button>
+    </div>
+  </section>
+</main>
+<div class="over" id="over" hidden>
+  <div class="over-title" data-i="gameOver">GAME OVER</div>
+  <div class="verdict" id="verdict"></div>
+  <div class="final">
+    <div class="f user"><span data-i="you">YOU</span><b id="penMe">0</b></div>
+    <div class="f ai"><span data-i="ai">AI</span><b id="penAi">0</b></div>
+  </div>
+  <div class="over-title" style="margin-bottom:6px" data-i="penalty">POINTS LEFT ON THE RACK</div>
+  <div class="airack" id="airack"></div>
+  <button class="btn primary" id="again" data-i="again">PLAY AGAIN</button>
+</div>
+<div id="toast"></div>
+<script type="module" src="main.js"></script>
+</body>
+</html>
